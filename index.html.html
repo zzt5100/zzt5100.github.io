@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>良渚文明资源分布图 | 复古专业版 · 高级光标光照</title>
+    <!-- Tailwind + ECharts + FontAwesome -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/echarts-map/js/china.js"></script>
+
+    <style>
+        /* 复古风格整体基调 */
+        body {
+            background: #f5f2e9;
+            font-family: 'Microsoft YaHei', 'Noto Serif SC', 'SimHei', serif;
+        }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        
+        /* 卡片复古边框 */
+        .analysis-card, .legend-card {
+            background: rgba(250, 245, 235, 0.94);
+            backdrop-filter: blur(4px);
+            border: 1.5px solid #b8a890;
+            box-shadow: 4px 6px 12px rgba(0, 0, 0, 0.08);
+            border-radius: 6px;
+        }
+        
+        /* ===== 高级光标光照：淡雅香槟金 + 冷灰调，柔和优雅 ===== */
+        .glow-cursor {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 9999;
+            transition: opacity 0.15s ease;
+            will-change: transform;
+            background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), 
+                rgba(205, 190, 145, 0.28) 0%,
+                rgba(175, 160, 115, 0.18) 32%,
+                rgba(145, 130, 95, 0.08) 58%,
+                transparent 82%);
+            mix-blend-mode: normal;
+            opacity: 0;
+            border-radius: 0;
+        }
+        
+        /* 辅助柔光层 */
+        .glow-cursor::after {
+            content: '';
+            position: absolute;
+            top: var(--y, 50%);
+            left: var(--x, 50%);
+            width: 200px;
+            height: 200px;
+            transform: translate(-50%, -50%);
+            background: radial-gradient(circle, rgba(185, 165, 115, 0.12) 0%, transparent 70%);
+            border-radius: 50%;
+            pointer-events: none;
+            filter: blur(15px);
+            opacity: 0.5;
+            will-change: transform;
+        }
+        
+        /* 网格线 overlay */
+        .grid-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 5;
+            opacity: 0.2;
+        }
+        
+        .info-card {
+            background: rgba(250, 245, 235, 0.96);
+            border-left: 4px solid #bc9a6c;
+            border-radius: 6px;
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.1);
+        }
+        
+        .phase-btn {
+            background: #e5dccc;
+            border: 1.5px solid #8c6e4a;
+            color: #5c4033;
+            transition: all 0.2s ease;
+        }
+        .phase-btn:hover {
+            background: #d8cbaf;
+            border-color: #a57c52;
+        }
+    </style>
+</head>
+<body class="overflow-hidden h-screen relative" style="background: #f5f2e9;">
+
+<!-- 复古网格背景 -->
+<svg class="grid-overlay" id="gridOverlay" style="opacity: 0.15;"></svg>
+
+<div class="h-full flex flex-col relative">
+    <!-- 标题栏 -->
+    <div class="absolute top-0 left-0 z-20 p-5 pointer-events-none">
+        <div class="bg-[#faf6ed]/90 backdrop-blur-sm rounded-md px-5 py-2.5 border-l-4 border-[#bc9a6c] shadow-sm pointer-events-auto">
+            <h1 class="text-2xl md:text-3xl font-bold tracking-wide text-[#5c4033]">良渚古城周围资源</h1>
+            <p class="text-xs text-[#8b6b48] mt-0.5">解码五千年文明的物质根基 · 环太湖流域 · 资源分布与成因分析</p>
+        </div>
+    </div>
+
+    <!-- 主地图容器 -->
+    <div class="relative flex-1 overflow-hidden">
+        <div id="mapContainer" class="w-full h-full"></div>
+
+        <!-- 高级光标光照层 -->
+        <div id="mouseGlow" class="glow-cursor"></div>
+
+        <!-- ========= 指北针 + 比例尺 ========= -->
+        <div class="absolute bottom-5 right-5 z-20 flex flex-col items-end gap-2 pointer-events-auto">
+            <div class="bg-[#faf6ed]/90 backdrop-blur-sm rounded-full p-2 border border-[#bc9a6c] shadow-md flex items-center justify-center w-10 h-10">
+                <div class="text-[#8b6b48] text-xl font-bold drop-shadow-md"><i class="fa fa-long-arrow-up"></i><span class="text-[10px] absolute ml-1 mt-1 font-serif">N</span></div>
+            </div>
+            <div class="bg-[#faf6ed]/90 backdrop-blur-sm rounded-md px-3 py-1.5 border border-[#bc9a6c] shadow-sm">
+                <div class="flex items-center gap-2 text-xs text-[#5c4033]"><span>0</span><div class="w-16 h-[2px] bg-[#bc9a6c]"></div><div class="w-16 h-[2px] bg-[#bc9a6c]/50"></div><span>≈ 50 km</span></div>
+                <div class="text-[9px] text-[#8b6b48] text-center">比例尺 1:3,200,000（示意）</div>
+            </div>
+        </div>
+
+        <!-- 图例（复古样式） -->
+        <div class="absolute bottom-5 left-5 z-20 bg-[#faf6ed]/95 backdrop-blur-sm rounded-md border border-[#bc9a6c] p-3 shadow-md pointer-events-auto">
+            <h3 class="text-[#8b6b48] text-sm font-bold border-b border-[#d6c9b2] pb-1 mb-2 flex items-center gap-2"><i class="fa fa-map-signs"></i> 资源图例 <span class="text-[10px] text-[#aa8a64]">· 专题符号系统</span></h3>
+            <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#e8b56e] shadow-sm"></div><span class="text-[#5c4033]"><i class="fa fa-university mr-1"></i>良渚古城</span></div>
+                <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#6c9e6f]"></div><span class="text-[#5c4033]"><i class="fa fa-leaf mr-1"></i>水稻产区</span></div>
+                <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#a08c72]"></div><span class="text-[#5c4033]"><i class="fa fa-cube mr-1"></i>东部石材</span></div>
+                <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#c9917e]"></div><span class="text-[#5c4033]"><i class="fa fa-cubes mr-1"></i>南部石材</span></div>
+                <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#b8824a]"></div><span class="text-[#5c4033]"><i class="fa fa-mountain mr-1"></i>西南石材</span></div>
+                <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#8fa86a]"></div><span class="text-[#5c4033]"><i class="fa fa-tree mr-1"></i>木材产区</span></div>
+                <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#d4a35e]"></div><span class="text-[#5c4033]"><i class="fa fa-diamond mr-1"></i>玉材产地</span></div>
+                <div class="flex items-center gap-2"><div class="w-3 h-3 rounded-full bg-[#7c8f9e]"></div><span class="text-[#5c4033]"><i class="fa fa-building-o mr-1"></i>重要城邑</span></div>
+            </div>
+            <div class="mt-2 pt-1 border-t border-[#d6c9b2] text-[10px] text-[#8b6b48] flex justify-between"><span><i class="fa fa-database"></i> 15处资源产地</span><span><i class="fa fa-pie-chart"></i> 4类主要资源</span></div>
+        </div>
+
+        <!-- ========= 右侧统计分析面板（玫瑰图+条形图+成因分析） ========= -->
+        <div class="absolute top-20 right-5 z-20 w-80 rounded-md p-3 pointer-events-auto overflow-y-auto scrollbar-hide" style="background: #faf6edf0; backdrop-filter: blur(4px); border: 1px solid #bc9a6c; box-shadow: 4px 6px 10px rgba(0,0,0,0.08); max-height: calc(100vh - 100px);">
+            <div class="flex items-center justify-between border-b border-[#d6c9b2] pb-1.5 mb-2">
+                <div class="flex items-center gap-2"><i class="fa fa-pie-chart text-[#bc9a6c] text-sm"></i><h4 class="text-[#8b6b48] text-sm font-semibold">资源数量统计 · 玫瑰图</h4></div>
+                <i class="fa fa-bar-chart text-[#aa8a64] text-xs"></i>
+            </div>
+            <div id="roseChart" class="w-full h-36 mb-2"></div>
+            <div class="text-[10px] text-[#8b6b48] text-center mb-2">各类型资源产地数量分布（玉材/石材/木材/稻作）</div>
+            
+            <div class="border-t border-[#d6c9b2] my-1"></div>
+            <div class="flex items-center gap-2 mt-1"><i class="fa fa-line-chart text-[#bc9a6c] text-xs"></i><h4 class="text-[#8b6b48] text-xs font-semibold">资源距离古城辐射条形图</h4></div>
+            <div id="distanceBar" class="w-full h-32 mt-1"></div>
+            <div class="text-[9px] text-[#8b6b48] text-center">不同资源距良渚古城平均距离（km）</div>
+            
+            <div class="border-t border-[#d6c9b2] my-2"></div>
+            <!-- 成因分析板块 -->
+            <div class="mt-1">
+                <div class="flex items-center gap-1 text-[#bc9a6c] text-xs font-semibold"><i class="fa fa-globe"></i> 资源分布成因解析</div>
+                <div class="text-[11px] text-[#5c4033] space-y-1.5 mt-1">
+                    <div><span class="text-[#c28a4e]">⛰️ 玉材 &amp; 石材</span>：集中分布于天目山余脉及皖南丘陵。燕山期花岗岩、石英砂岩发育，接触交代形成透闪石玉矿，河流下切暴露矿脉，便于先民开采。</div>
+                    <div><span class="text-[#5f8b5e]">🌾 水稻产区</span>：依托太湖平原湖沼相沉积，土壤为潴育型水稻土，加之东苕溪、运河网密布，自流灌溉，是史前稻作最适区。</div>
+                    <div><span class="text-[#8aa86b]">🌲 木材产区</span>：天目山、莫干山属亚热带常绿阔叶林带，水热条件优越，松杉生长迅速，良渚时期木构建筑及水利木桩原料皆源于此。</div>
+                    <div><span class="text-[#bc9a6c]">🏞️ 水运驱动</span>：所有资源点均邻近可通航河道，古城通过苕溪—太湖航道实现资源运输，形成“山-水-城”资源腹地模式。</div>
+                </div>
+                <div class="mt-2 text-[9px] text-[#aa8a64] flex flex-wrap gap-x-2 border-t border-[#e1d4be] pt-1">
+                    <span><i class="fa fa-calendar"></i> 数据综合自考古地质报告</span>
+                    <span><i class="fa fa-map"></i> 缓冲分析/核密度</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右下角数据来源规范 -->
+        <div class="absolute bottom-2 left-0 right-0 text-center z-20 pointer-events-none">
+            <div class="inline-block bg-[#faf6ed]/80 backdrop-blur-sm rounded-full px-4 py-0.5 text-[9px] text-[#8b6b48] shadow-sm">
+                <i class="fa fa-globe"></i> 数据：浙江省文物考古研究所 · 良渚遗址管理区 · 遥感解译 (2025) &nbsp;|&nbsp; 投影：WGS84 &nbsp;|&nbsp; 制图：长江大学GIS实验室
+            </div>
+        </div>
+
+        <!-- 右侧信息卡片（点击资源弹出） -->
+        <div id="infoPanel" class="fixed right-0 top-0 h-full w-80 bg-[#fef8ed] border-l-4 border-[#bc9a6c] shadow-xl transform translate-x-full transition-transform duration-300 ease-out z-30 overflow-y-auto scrollbar-hide pointer-events-auto">
+            <div class="p-6">
+                <div class="flex justify-between items-center mb-5">
+                    <h2 id="infoTitle" class="text-2xl font-bold text-[#7c5a3c]"></h2>
+                    <button id="closePanel" class="text-[#aa8a64] hover:text-[#7c5a3c] transition"><i class="fa fa-times text-xl"></i></button>
+                </div>
+                <div id="infoContent" class="space-y-4"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function() {
+        // 良渚古城坐标
+        const LIANGZHU_COORD = [119.96, 30.38];
+        
+        // 城邑数据
+        const cities = [
+            { name: "苏州", coord: [120.62, 31.32], type: "city", desc: "太湖东部重要聚落，出土高等级玉器。" },
+            { name: "无锡", coord: [120.29, 31.49], type: "city", desc: "环太湖文化圈核心地带，资源交换枢纽。" },
+            { name: "湖州", coord: [120.09, 30.87], type: "city", desc: "紧邻古城西北，水利与稻作中转站。" },
+            { name: "嘉兴", coord: [120.76, 30.77], type: "city", desc: "马家浜—良渚序列完整，稻作核心区。" },
+            { name: "杭州", coord: [120.15, 30.28], type: "city", desc: "良渚古城所在区域，文明腹地。" },
+            { name: "绍兴", coord: [120.58, 30.03], type: "city", desc: "南部文化纽带，玉器南传路线节点。" }
+        ];
+        
+        // 资源列表（15处）
+        const resources = [
+            { name: "梅岭玉矿", coord: [119.48, 31.18], type: "jade", category: "玉材产地", desc: "江苏溧阳梅岭，透闪石玉矿，良渚玉器主要原料来源。地质成因：燕山期花岗岩与镁质碳酸盐接触交代。" },
+            { name: "安吉玉料带", coord: [119.62, 30.65], type: "jade", category: "玉材产地", desc: "安吉山区玉矿，富含透闪石玉，形成于区域变质作用。" },
+            { name: "广德玉材点", coord: [119.43, 30.88], type: "jade", category: "玉材产地", desc: "皖南广德玉矿线索，与江南古陆成矿带相关。" },
+            { name: "苏州西部石材", coord: [120.35, 31.27], type: "east_stone", category: "东部石材", desc: "花岗岩采石场，岩浆侵入形成，用于建筑基址。" },
+            { name: "无锡阳山石材", coord: [120.10, 31.55], type: "east_stone", category: "东部石材", desc: "火山岩质地坚硬，侏罗纪火山喷发产物。" },
+            { name: "绍兴石料矿区", coord: [120.48, 29.85], type: "south_stone", category: "南部石材", desc: "会稽山北麓砂岩，沉积碎屑岩，易于开采。" },
+            { name: "诸暨石材点", coord: [120.24, 29.70], type: "south_stone", category: "南部石材", desc: "石英砂岩，用于石器加工。" },
+            { name: "天目山石料", coord: [119.45, 30.27], type: "west_stone", category: "西南石材", desc: "天目山石英砂岩，抗风化，用于城墙基础。" },
+            { name: "临安西南石矿", coord: [119.70, 30.18], type: "west_stone", category: "西南石材", desc: "紧邻古城，中生代沉积岩。" },
+            { name: "莫干山木材区", coord: [119.86, 30.58], type: "wood", category: "木材产区", desc: "亚热带常绿阔叶林，杉木、松木丰富，良渚建筑及棺椁用材。" },
+            { name: "东天目林带", coord: [119.51, 30.17], type: "wood", category: "木材产区", desc: "高大乔木，水利木桩来源。" },
+            { name: "余杭平原稻作区", coord: [120.05, 30.41], type: "rice", category: "水稻产区", desc: "古城核心粮仓，潴育型水稻土，碳化稻谷堆积。" },
+            { name: "嘉兴水田核心区", coord: [120.76, 30.69], type: "rice", category: "水稻产区", desc: "史前田埂遗迹，湖沼相沉积肥沃。" },
+            { name: "湖州东苕溪稻作带", coord: [120.12, 30.79], type: "rice", category: "水稻产区", desc: "河流冲积平原，自流灌溉系统。" },
+            { name: "苏州南部高产田", coord: [120.58, 31.01], type: "rice", category: "水稻产区", desc: "太湖淤积平原，撑起外围聚落人口。" }
+        ];
+        
+        const capitalPoint = {
+            name: "良渚古城", coord: LIANGZHU_COORD, type: "capital", category: "良渚古城",
+            desc: "距今5300-4300年区域性早期国家都邑，拥有三重城垣、大型水利系统，出土玉琮玉璧。"
+        };
+        
+        // 颜色映射（复古高级色）
+        const typeColorMap = {
+            jade: "#d4a35e", east_stone: "#a08c72", south_stone: "#c9917e", west_stone: "#b8824a",
+            wood: "#8fa86a", rice: "#6c9e6f", city: "#7c8f9e", capital: "#e8b56e"
+        };
+        
+        const resourceSeriesData = resources.map(r => ({ name: r.name, value: [...r.coord, 85], desc: r.desc, category: r.category, typeKey: r.type }));
+        const citySeriesData = cities.map(c => ({ name: c.name, value: [...c.coord, 70], desc: c.desc, category: "重要城邑", typeKey: "city" }));
+        const capitalSeriesData = [{ name: capitalPoint.name, value: [...capitalPoint.coord, 100], desc: capitalPoint.desc, category: capitalPoint.category, typeKey: "capital" }];
+        const allClickablePoints = [...capitalSeriesData, ...resourceSeriesData, ...citySeriesData];
+        
+        // ========== 构建 series 数组 ==========
+        const series = [
+            { type: 'map', map: 'china', geoIndex: 0, label: { show: false }, itemStyle: { normal: { areaColor: '#e8e0d0', borderColor: '#bc9a6c', borderWidth: 0.5 } }, zlevel: 0 },
+            { name: '良渚古城', type: 'effectScatter', coordinateSystem: 'geo', data: capitalSeriesData.map(i=>({name:i.name, value:i.value})), symbol: 'circle', symbolSize: 18, rippleEffect: { scale: 9, period: 3 }, label: { show: true, formatter: '{b}', position: 'top', offset: [0,-12], color: '#7c5a3c', fontWeight: 'bold', fontSize: 12 }, itemStyle: { color: typeColorMap.capital, borderColor: '#e8c48c', borderWidth: 2, shadowBlur: 12 }, zlevel: 5 },
+            { name: '玉材产地', type: 'effectScatter', coordinateSystem: 'geo', data: resourceSeriesData.filter(r=>r.typeKey==='jade').map(i=>({name:i.name, value:i.value})), symbol: 'circle', symbolSize: 12, rippleEffect: { scale: 6 }, label: { show: true, formatter: '{b}', position: 'bottom', offset: [0,12], fontSize: 9, color: '#7c5a3c' }, itemStyle: { color: typeColorMap.jade }, zlevel: 4 },
+            { name: '东部石材', type: 'effectScatter', coordinateSystem: 'geo', data: resourceSeriesData.filter(r=>r.typeKey==='east_stone').map(i=>({name:i.name, value:i.value})), symbol: 'circle', symbolSize: 11, label: { show: true, formatter: '{b}', position: 'top', fontSize: 9 }, itemStyle: { color: typeColorMap.east_stone }, zlevel: 4 },
+            { name: '南部石材', type: 'effectScatter', coordinateSystem: 'geo', data: resourceSeriesData.filter(r=>r.typeKey==='south_stone').map(i=>({name:i.name, value:i.value})), symbol: 'circle', symbolSize: 11, label: { show: true, formatter: '{b}', position: 'bottom', fontSize: 9 }, itemStyle: { color: typeColorMap.south_stone }, zlevel: 4 },
+            { name: '西南石材', type: 'effectScatter', coordinateSystem: 'geo', data: resourceSeriesData.filter(r=>r.typeKey==='west_stone').map(i=>({name:i.name, value:i.value})), symbol: 'circle', symbolSize: 11, label: { show: true, formatter: '{b}', position: 'top', fontSize: 9 }, itemStyle: { color: typeColorMap.west_stone }, zlevel: 4 },
+            { name: '木材产区', type: 'effectScatter', coordinateSystem: 'geo', data: resourceSeriesData.filter(r=>r.typeKey==='wood').map(i=>({name:i.name, value:i.value})), symbol: 'circle', symbolSize: 10, label: { show: true, formatter: '{b}', position: 'bottom', fontSize: 9 }, itemStyle: { color: typeColorMap.wood }, zlevel: 4 },
+            { name: '水稻产区', type: 'effectScatter', coordinateSystem: 'geo', data: resourceSeriesData.filter(r=>r.typeKey==='rice').map(i=>({name:i.name, value:i.value})), symbol: 'circle', symbolSize: 10, label: { show: true, formatter: '{b}', position: 'top', fontSize: 8 }, itemStyle: { color: typeColorMap.rice }, zlevel: 4 },
+            { name: '重要城邑', type: 'scatter', coordinateSystem: 'geo', data: citySeriesData.map(c=>({name:c.name, value:c.value})), symbol: 'pin', symbolSize: 28, label: { show: true, formatter: '{b}', position: 'right', offset: [8,-8], fontSize: 10, fontWeight: 'bold', color: '#7c5a3c' }, itemStyle: { color: typeColorMap.city, borderColor: '#d4c2a8' }, zlevel: 3 }
+        ];
+        
+        // ========== 添加“太湖”地理标注 ==========
+        series.push({
+            name: '太湖标注',
+            type: 'scatter',
+            coordinateSystem: 'geo',
+            data: [{ name: '太湖', value: [120.1, 31.3] }], // 太湖中心约
+            symbolSize: 0,
+            label: {
+                show: true,
+                formatter: '太  湖',
+                position: 'center',
+                fontSize: 16,
+                color: '#bc9a6c',
+                fontStyle: 'italic',
+                fontWeight: 'normal',
+                textShadowBlur: 4,
+                textShadowColor: '#f5f2e9'
+            },
+            zlevel: 10,
+            silent: true,
+            animation: false
+        });
+        
+        // ECharts地图配置（复古柔和底图）
+        const chartDom = document.getElementById('mapContainer');
+        const chart = echarts.init(chartDom);
+        const option = {
+            backgroundColor: "transparent",
+            geo: {
+                map: 'china', roam: true, zoom: 5.2, center: [119.9, 30.7],
+                label: { show: true, color: '#8b6b48', fontSize: 9, offset: [0, 5], emphasis: { color: '#bc9a6c' } },
+                itemStyle: { normal: { areaColor: '#ece3d7', borderColor: '#c8b99c', borderWidth: 0.8 }, emphasis: { areaColor: '#f0e9de' } }
+            },
+            series: series,
+            tooltip: { trigger: 'item', formatter: (p) => `<strong>${p.name}</strong><br/>${p.seriesName} · 良渚资源体系`, backgroundColor: 'rgba(250,245,235,0.95)', borderColor: '#bc9a6c', textStyle: { color: '#5c4033' } }
+        };
+        chart.setOption(option);
+        
+        // 点击事件
+        chart.on('click', function(params) {
+            if (!params.data) return;
+            let matched = allClickablePoints.find(p => p.name === params.name);
+            if (matched) showInfoPanel(matched);
+        });
+        function calculateDistance(lng, lat) { if(!lng||!lat) return '—'; let dx=(lng-LIANGZHU_COORD[0])*85, dy=(lat-LIANGZHU_COORD[1])*110; return Math.sqrt(dx*dx+dy*dy).toFixed(0); }
+        function showInfoPanel(d) {
+            document.getElementById('infoTitle').innerText = d.name;
+            let typeLabel = d.category || '资源点';
+            if(d.typeKey==='capital') typeLabel='良渚古城 · 王城中枢';
+            if(d.typeKey==='city') typeLabel='重要城邑 · 文化辐射点';
+            if(d.typeKey==='jade') typeLabel='玉材产地 · 礼制之源';
+            if(d.typeKey==='rice') typeLabel='水稻产区 · 农耕根基';
+            if(d.typeKey==='wood') typeLabel='木材产区 · 营造支撑';
+            if(d.typeKey?.includes('stone')) typeLabel = d.category;
+            let extra = '';
+            if(d.typeKey==='jade') extra='<div class="mt-2 text-[#c28a4e] text-xs"><i class="fa fa-diamond"></i> 透闪石玉，经由苕溪水路输入古城。</div>';
+            if(d.typeKey==='rice') extra='<div class="mt-2 text-[#6c9e6f] text-xs"><i class="fa fa-leaf"></i> 利用湖沼平原自然灌溉，粳稻遗存丰富。</div>';
+            if(d.typeKey==='capital') extra='<div class="mt-2 text-[#bc9a6c] text-xs"><i class="fa fa-university"></i> 三重城垣+外围水利系统。</div>';
+            let dist = d.coord ? calculateDistance(d.coord[0], d.coord[1]) : '—';
+            document.getElementById('infoContent').innerHTML = `
+                <div class="bg-[#fef3e4] rounded-md p-3 border-l-4 border-[#bc9a6c]">
+                    <div class="flex items-center gap-2 mb-1"><i class="fa fa-tag text-[#bc9a6c]"></i><span class="text-[#8b6b48] text-sm">资源类型</span></div>
+                    <p class="text-[#5c4033] text-sm">${typeLabel}</p>
+                </div>
+                <div class="bg-[#fef3e4] rounded-md p-3 border-l-4 border-[#bc9a6c]">
+                    <div class="flex items-center gap-2 mb-1"><i class="fa fa-book text-[#bc9a6c]"></i><span class="text-[#8b6b48] text-sm">历史解读</span></div>
+                    <p class="text-[#5c4033] text-sm">${d.desc}</p>${extra}
+                </div>
+                <div class="bg-[#fef3e4] rounded-md p-3 border-l-4 border-[#bc9a6c]">
+                    <div class="flex items-center gap-2 mb-1"><i class="fa fa-map-pin text-[#bc9a6c]"></i><span class="text-[#8b6b48] text-sm">空间关联</span></div>
+                    <p class="text-[#5c4033] text-xs">距良渚古城约 ${dist} km，资源腹地核心节点。</p>
+                </div>`;
+            document.getElementById('infoPanel').classList.remove('translate-x-full');
+        }
+        document.getElementById('closePanel').addEventListener('click', () => document.getElementById('infoPanel').classList.add('translate-x-full'));
+        
+        // 高级光标光照交互
+        const container = document.getElementById('mapContainer');
+        const glowDiv = document.getElementById('mouseGlow');
+        
+        function updateGlowPosition(e) {
+            const rect = container.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            glowDiv.style.setProperty('--x', x + 'px');
+            glowDiv.style.setProperty('--y', y + 'px');
+            glowDiv.style.opacity = '1';
+        }
+        
+        container.addEventListener('mousemove', updateGlowPosition);
+        container.addEventListener('mouseleave', () => { glowDiv.style.opacity = '0'; });
+        
+        // 确保伪元素位置同步
+        const styleSheet = document.createElement("style");
+        styleSheet.textContent = `
+            .glow-cursor::after {
+                top: var(--y, 50%);
+                left: var(--x, 50%);
+                transform: translate(-50%, -50%);
+            }
+        `;
+        document.head.appendChild(styleSheet);
+        
+        window.addEventListener('resize', () => chart.resize());
+        
+        // 玫瑰图
+        const resourceCount = {
+            '玉材产地': resources.filter(r=>r.type==='jade').length,
+            '石材(东部)': resources.filter(r=>r.type==='east_stone').length,
+            '石材(南部)': resources.filter(r=>r.type==='south_stone').length,
+            '石材(西南)': resources.filter(r=>r.type==='west_stone').length,
+            '木材产区': resources.filter(r=>r.type==='wood').length,
+            '水稻产区': resources.filter(r=>r.type==='rice').length
+        };
+        const roseData = Object.entries(resourceCount).map(([name, value]) => ({ name, value }));
+        const roseChart = echarts.init(document.getElementById('roseChart'));
+        roseChart.setOption({
+            tooltip: { trigger: 'item', formatter: '{b}: {d}%' },
+            series: [{
+                type: 'pie', radius: ['30%', '70%'], center: ['50%', '50%'], data: roseData,
+                label: { show: true, formatter: '{b}', fontSize: 8, color: '#7c5a3c', position: 'outside' },
+                itemStyle: { borderRadius: 6, borderColor: '#f5f2e9', borderWidth: 1.5,
+                    color: params => {
+                        const colors = ['#d4a35e','#a08c72','#c9917e','#b8824a','#8fa86a','#6c9e6f'];
+                        return colors[params.dataIndex % colors.length];
+                    }
+                },
+                emphasis: { scale: true }
+            }],
+            graphic: [{ type: 'text', left: 'center', top: 5, style: { text: '资源数量占比', fill: '#8b6b48', fontSize: 9 } }]
+        });
+        
+        // 条形图：平均距离
+        function avgDistance(resourceArray) {
+            let sum = 0, count = 0;
+            resourceArray.forEach(r => { if(r.coord && r.coord[0]) { let dx=(r.coord[0]-LIANGZHU_COORD[0])*85, dy=(r.coord[1]-LIANGZHU_COORD[1])*110; sum+=Math.sqrt(dx*dx+dy*dy); count++; } });
+            return count ? (sum/count).toFixed(1) : 0;
+        }
+        const categories = ['玉材', '东部石材', '南部石材', '西南石材', '木材', '水稻'];
+        const distances = [
+            avgDistance(resources.filter(r=>r.type==='jade')),
+            avgDistance(resources.filter(r=>r.type==='east_stone')),
+            avgDistance(resources.filter(r=>r.type==='south_stone')),
+            avgDistance(resources.filter(r=>r.type==='west_stone')),
+            avgDistance(resources.filter(r=>r.type==='wood')),
+            avgDistance(resources.filter(r=>r.type==='rice'))
+        ];
+        const barChart = echarts.init(document.getElementById('distanceBar'));
+        barChart.setOption({
+            tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: '{b}<br/>平均距离: {c} km' },
+            grid: { left: '12%', right: '5%', top: 15, bottom: 5, containLabel: true },
+            xAxis: { type: 'value', name: 'km', nameTextStyle: { color: '#8b6b48', fontSize: 8 }, axisLabel: { fontSize: 8, color: '#7c5a3c' } },
+            yAxis: { type: 'category', data: categories, axisLabel: { fontSize: 8, color: '#5c4033' }, axisLine: { show: false } },
+            series: [{
+                data: distances, type: 'bar', barWidth: '60%',
+                itemStyle: { color: '#bc9a6c', borderRadius: [0,4,4,0], shadowColor: '#d4b084', shadowBlur: 4 },
+                label: { show: true, position: 'right', formatter: '{c} km', fontSize: 8, color: '#a57c52' }
+            }]
+        });
+        
+        window.addEventListener('resize', () => { roseChart.resize(); barChart.resize(); });
+        
+        // 网格线绘制
+        function drawGrid() {
+            const grid = document.getElementById('gridOverlay');
+            const w = window.innerWidth;
+            const h = window.innerHeight;
+            let svg = '';
+            for (let x = 0; x < w; x += 65) { svg += `<line x1="${x}" y1="0" x2="${x}" y2="${h}" stroke="#c8b99c" stroke-width="0.6" stroke-dasharray="4,6"/>`; }
+            for (let y = 0; y < h; y += 65) { svg += `<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="#c8b99c" stroke-width="0.6" stroke-dasharray="4,6"/>`; }
+            grid.innerHTML = svg;
+        }
+        drawGrid();
+        window.addEventListener('resize', drawGrid);
+    })();
+</script>
+</body>
+</html>
